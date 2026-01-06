@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Simple webrtc</title>
+</head>
+<body>
+  <h2>WebRTC Go Demo</h2>
+  <video id="local" autoplay muted playsinline></video>
+  <video id="remote" autoplay playsinline></video>
+  <br>
+  <button onclick="start()">Start</button>
+
+<script>
+const ws = new WebSocket("ws://localhost:8080/ws");
+const pc = new RTCPeerConnection();
+
+const localVideo = document.getElementById("local");
+const remoteVideo = document.getElementById("remote");
+
+pc.ontrack = e => remoteVideo.srcObject = e.streams[0];
+pc.onicecandidate = e => {
+  if (e.candidate) {
+    ws.send(JSON.stringify({ candidate: e.candidate }));
+  }
+};
+
+ws.onmessage = async (msg) => {
+  const data = JSON.parse(msg.data);
+
+  if (data.offer) {
+    await pc.setRemoteDescription(data.offer);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ws.send(JSON.stringify({ answer }));
+  }
+
+  if (data.answer) {
+    await pc.setRemoteDescription(data.answer);
+  }
+
+  if (data.candidate) {
+    await pc.addIceCandidate(data.candidate);
+  }
+};
+
+async function start() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  localVideo.srcObject = stream;
+  stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  ws.send(JSON.stringify({ offer }));
+}
+</script>
+</body>
+</html>
